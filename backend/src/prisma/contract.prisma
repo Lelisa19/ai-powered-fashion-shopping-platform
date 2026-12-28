@@ -1,3 +1,4 @@
+
 // use prisma-8
 
 capabilities {
@@ -5,22 +6,98 @@ capabilities {
   +postgresDriver
 }
 
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DISABLED
+}
+
+enum PermissionEffect {
+  GRANT
+  REVOKE
+}
+
 model User {
-  id        Int                @id @default(autoincrement())
-  email     String             @unique
-  username  String?
-  name      String?
-  posts     Post[]
-  createdAt DateTime           @default(now()) @onCreate(now())
+  id              Int        @id @default(autoincrement())
+  name            String
+  email           String     @unique
+  passwordHash    String
+  status          UserStatus @default(ACTIVE)
+  emailVerifiedAt DateTime?
+
+  roleId Int
+  role   Role @relation(fields: [roleId], references: [id])
+
+  permissions       UserPermission[]
+  permissionChanges PermissionAuditLog[] @relation("PermissionAuditActor")
+  permissionTargets PermissionAuditLog[] @relation("PermissionAuditTarget")
+
+  createdAt DateTime @default(now()) @onCreate(now())
   updatedAt temporal.UpdatedAt
 }
 
-model Post {
-  id        Int                @id @default(autoincrement())
-  title     String
-  content   String?
-  author    User               @relation(fields: [authorId], references: [id])
-  authorId  Int
-  createdAt DateTime           @default(now()) @onCreate(now())
+model Role {
+  id          Int     @id @default(autoincrement())
+  name        String
+  code        String  @unique
+  description String?
+  isSystemRole Boolean @default(false)
+
+  users       User[]
+  permissions RolePermission[]
+
+  createdAt DateTime @default(now()) @onCreate(now())
   updatedAt temporal.UpdatedAt
+}
+
+model Permission {
+  id          Int     @id @default(autoincrement())
+  name        String
+  code        String  @unique
+  description String?
+
+  roles RolePermission[]
+  users UserPermission[]
+
+  createdAt DateTime @default(now()) @onCreate(now())
+  updatedAt temporal.UpdatedAt
+}
+
+model RolePermission {
+  roleId       Int
+  permissionId Int
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @onCreate(now())
+
+  @@id([roleId, permissionId])
+}
+
+model UserPermission {
+  userId       Int
+  permissionId Int
+  effect       PermissionEffect
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @onCreate(now())
+
+  @@id([userId, permissionId])
+}
+
+model PermissionAuditLog {
+  id             Int     @id @default(autoincrement())
+  actorUserId    Int
+  targetUserId   Int
+  permissionCode String
+  effect         PermissionEffect
+  reason         String?
+
+  actor  User @relation("PermissionAuditActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  target User @relation("PermissionAuditTarget", fields: [targetUserId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @onCreate(now())
 }
